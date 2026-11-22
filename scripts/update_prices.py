@@ -9,13 +9,17 @@ def num(s):
     s = str(s).replace(",", "").replace("+", "").strip()
     return float(s) if s not in ("", "--", "X0.00") else None
 
-def main():
-    req = urllib.request.Request(URL, headers={"User-Agent": "Mozilla/5.0"})
-    data = json.load(urllib.request.urlopen(req, timeout=30))
+OPEN_URL = "https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL"
+
+def get(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
+    return json.load(urllib.request.urlopen(req, timeout=30))
+
+def from_rwd():
+    data = get(URL)
     if data.get("stat") != "OK":
-        print("TWSE not OK:", data.get("stat")); return
+        raise RuntimeError("TWSE stat " + str(data.get("stat")))
     d = data["date"]  # YYYYMMDD
-    date = f"{d[:4]}-{d[4:6]}-{d[6:]}"
     f = data["fields"]
     ic, iclose, ichg = f.index("證券代號"), f.index("收盤價"), f.index("漲跌價差")
     p, prev = {}, {}
@@ -25,6 +29,31 @@ def main():
             if close is None: continue
             p[row[ic]] = close
             if chg is not None: prev[row[ic]] = round(close - chg, 2)
+    return d, p, prev
+
+def from_openapi():
+    rows = get(OPEN_URL)
+    p, prev, d = {}, {}, None
+    for r in rows:
+        if r.get("Code") in CODES:
+            close, chg = num(r.get("ClosingPrice")), num(r.get("Change"))
+            if close is None: continue
+            p[r["Code"]] = close
+            if chg is not None: prev[r["Code"]] = round(close - chg, 2)
+            rd = str(r.get("Date", ""))
+            if len(rd) == 7:  # ROC date, e.g. 1151120
+                d = f"{int(rd[:3]) + 1911}{rd[3:]}"
+    if d is None:
+        raise RuntimeError("openapi has no date field")
+    return d, p, prev
+
+def main():
+    try:
+        d, p, prev = from_rwd()
+    except Exception as e:
+        print("rwd failed:", e)
+        d, p, prev = from_openapi()
+    date = f"{d[:4]}-{d[4:6]}-{d[6:]}"
     if set(p) != set(CODES):
         print("missing codes", p); return
     old = json.loads(OUT.read_text(encoding="utf-8")) if OUT.exists() else {}
