@@ -1,7 +1,7 @@
 """Fetch TWSE closing prices for the tracked ETFs and write docs/prices.json."""
 import json, urllib.request, datetime, pathlib
 
-CODES = ["0050", "00878", "00919"]
+CODES = ["0050", "00878", "00919", "0056"]
 OUT = pathlib.Path(__file__).resolve().parent.parent / "docs" / "prices.json"
 URL = "https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY_ALL?response=json"
 
